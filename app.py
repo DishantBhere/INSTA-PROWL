@@ -75,12 +75,42 @@ def input_key(endpoint):
     return "handle"
 
 
+REEL_PAGES = 2  # 12 reels per call; each page costs one Monid call and a few seconds
+
+
+def shortcode(url):
+    m = re.search(r"/(?:p|reel|reels|tv)/([\w-]+)", url)
+    return m.group(1) if m else url
+
+
+def reel_views(user, key):
+    """{shortcode: views}. The posts endpoint has no views, the reels endpoint does."""
+    views, cursor = {}, None
+    try:
+        for _ in range(REEL_PAGES):
+            data = {key: user, "limit": 12}
+            if cursor:
+                data["cursor"] = cursor
+            res = run("sft", "/free/instagram/reels", data)
+            for d in walk(res):
+                if d.get("url") and d.get("views") is not None:
+                    views[shortcode(d["url"])] = d["views"]
+            cursor = next((d["nextCursor"] for d in walk(res) if d.get("nextCursor")), None)
+            if not cursor:
+                break
+    except (RuntimeError, requests.RequestException) as e:
+        print(f"Video views unavailable: {e}")
+    return views
+
+
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch(user):
     """Profile and latest posts of every type from Monid. No Instagram login needed."""
     eps = ("/free/instagram/profile", "/free/instagram/posts")
     keys = [input_key(e) for e in eps]
-    with ThreadPoolExecutor(2) as pool:
+    reel_key = input_key("/free/instagram/reels")
+    with ThreadPoolExecutor(3) as pool:
+        job = pool.submit(reel_views, user, reel_key)
         inputs = ({keys[0]: user}, {keys[1]: user, "limit": 36})
         info, posts = pool.map(lambda e, data: run("sft", e, data), eps, inputs)
     p = next((d for d in walk(info) if d.get("followers") is not None), None)
@@ -88,6 +118,7 @@ def fetch(user):
         raise RuntimeError("No public account found with that username.")
     profile = {"name": p.get("displayName"), "bio": p.get("bio") or "", "followers": p["followers"],
                "following": p.get("following"), "posts": p.get("posts")}
+    views = job.result()
     rows = []
     for r in walk(posts):
         if not (r.get("url") and r.get("postedAt") and "likes" in r):
@@ -99,7 +130,7 @@ def fetch(user):
             kind = "carousel"
         elif any(w in kind for w in ("image", "photo")):
             kind = "image"
-        elif any(w in kind for w in ("video", "reel", "clip")) or "/reel/" in r["url"] or r.get("views"):
+        elif any(w in kind for w in ("video", "reel", "clip")) or "/reel/" in r["url"] or r.get("views") or shortcode(r["url"]) in views:
             kind = "video"
         else:
             kind = "image"
@@ -109,7 +140,7 @@ def fetch(user):
             "caption": cap,
             "likes": r.get("likes"),
             "comments": r.get("comments"),
-            "views": r.get("views"),
+            "views": views.get(shortcode(r["url"]), r.get("views")),
             "hashtags": ", ".join(re.findall(r"#(\w+)", cap)),
             "tagged": ", ".join(m.rstrip(".") for m in re.findall(r"@([\w.]+)", cap)),  # @mentions in caption
             "link": r["url"],
