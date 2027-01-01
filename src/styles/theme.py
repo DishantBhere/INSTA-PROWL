@@ -158,7 +158,7 @@ def charts(df):
 def footer():
     _steps()
     now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
-    links = (("Email", f"mailto:{EMAIL}", "solid/envelope"), ("LinkedIn", ui.LINKEDIN_URL, "brands/linkedin-in"),
+    links = (("Email", f"https://mail.google.com/mail/?view=cm&fs=1&to={EMAIL}", "solid/envelope"), ("LinkedIn", ui.LINKEDIN_URL, "brands/linkedin-in"),
              ("GitHub", ui.GITHUB_URL, "brands/github"),
              ("Portfolio", "https://dishantbhere.vercel.app", "solid/globe"))
     base = ui.ICONS.replace("brands/", "")
