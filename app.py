@@ -1,22 +1,19 @@
-import json, os, re, sqlite3, tempfile, threading, time
+import json, os, re, sqlite3, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
-from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
 from datetime import timedelta
-from itertools import islice
-import instaloader
 import pandas as pd
 import requests
 import streamlit as st
 from dotenv import load_dotenv
-from src.components import ui
-from src.styles import theme
-from src.services.excel_export import to_excel
+import ui
+import theme
+from excel_export import to_excel
 
 load_dotenv()
 BASE = "https://api.monid.ai/v1"
 LINK = re.compile(r"instagram\.com/([A-Za-z0-9._]+)")
 HANDLE = re.compile(r"@?([A-Za-z0-9._]{1,30})")
-POSTS = 12  # one profile page holds 12; more means more waiting
+POSTS = 12
 
 # grey placeholder cards shown while data loads
 SKELETON = (
@@ -79,96 +76,33 @@ def input_key(endpoint):
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def video_views(user):
-    """{shortcode: views} from Monid reels."""
-    ep = "/free/instagram/reels"
-    found = {}
-    for d in walk(run("sft", ep, {input_key(ep): user})):
-        views = pick(d, "views", "viewCount", "playCount", "videoViewCount", "view_count", "plays",
-                     "play_count", "ig_play_count", "videoPlayCount", "video_play_count")
-        link = pick(d, "url", "permalink", "link")
-        m = re.search(r"/(?:p|reel|reels|tv)/([\w-]+)", str(link))
-        code = pick(d, "shortcode", "shortCode", "code") or (m and m.group(1))
-        if code and views is not None:
-            found[code] = views
-    return found
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def total_posts(user):
-    ep = "/free/instagram/profile"
-    for d in walk(run("sft", ep, {input_key(ep): user})):
-        n = pick(d, "posts", "postsCount", "mediaCount", "media_count", "post_count")
-        if isinstance(n, (int, str)):
-            return int(n) if str(n).isdigit() else None
-
-
-# ---------- Instaloader: everything else ----------
-@st.cache_resource
-def loader():
-    L = instaloader.Instaloader(quiet=True, sleep=False, max_connection_attempts=1, request_timeout=60)
-    if os.getenv("IG_USER"):
-        L.load_session_from_file(os.getenv("IG_USER"))
-    return L
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
-def find_accounts(q):
-    """Exact handle or link gives that one account. A name gives a search, verified first."""
-    ctx = loader().context
-    link = LINK.search(q)
-    handle = link or HANDLE.fullmatch(q)
-    # logged out: fetch() loads the profile anyway, so don't load it twice
-    if handle and not ctx.is_logged_in:
-        return [(handle.group(1).lower(), "", False)]
-    if handle:
-        try:
-            p = instaloader.Profile.from_username(ctx, handle.group(1).lower())
-            return [(p.username, p.full_name, p.is_verified)]
-        except instaloader.ProfileNotExistsException:
-            if link or q.startswith("@"):
-                return []
-    if not ctx.is_logged_in:
-        raise RuntimeError("Name search needs an Instagram login (set IG_USER). Or enter the exact @username.")
-    found = [(p.username, p.full_name, p.is_verified)
-             for p in islice(instaloader.TopSearchResults(ctx, q).get_profiles(), 10)]
-    name = q.lower()
-    return sorted(found, key=lambda a: (not a[2], a[1].lower() != name))
-
-
-def latest_posts(profile, ctx):
-    posts = profile.get_posts()
-    if ctx.is_logged_in:
-        return list(islice(posts, POSTS))
-    # Logged out, instaloader loads one page per post, one after another.
-    # Take only the post codes first, then load those pages side by side.
-    # Relies on instaloader 4.16.2 internals.
-    posts._node_wrapper = lambda node: node["code"]
-    posts._is_first = None
-    codes = list(islice(posts, POSTS))
-    with ThreadPoolExecutor(6) as pool:
-        return list(pool.map(lambda code: instaloader.Post.from_shortcode(ctx, code), codes))
-
-
-@st.cache_data(ttl=3600, show_spinner=False)
 def fetch(user):
-    p = instaloader.Profile.from_username(loader().context, user)
-    profile = {"name": p.full_name, "bio": p.biography, "followers": p.followers,
-               "following": p.followees, "posts": p.mediacount}
+    """Profile and latest reels from Monid. No Instagram login needed."""
+    eps = ("/free/instagram/profile", "/free/instagram/reels")
+    keys = [input_key(e) for e in eps]
+    with ThreadPoolExecutor(2) as pool:
+        info, reels = pool.map(lambda e, k: run("sft", e, {k: user}), eps, keys)
+    p = next((d for d in walk(info) if d.get("followers") is not None), None)
+    if p is None:
+        raise RuntimeError("No public account found with that username.")
+    profile = {"name": p.get("displayName"), "bio": p.get("bio") or "", "followers": p["followers"],
+               "following": p.get("following"), "posts": p.get("posts")}
     rows = []
-    for post in latest_posts(p, loader().context):
-        cap = post.caption or ""
+    for r in walk(reels):
+        if not (r.get("url") and r.get("postedAt") and "likes" in r):
+            continue
+        cap = r.get("text") or ""
+        posted = pd.to_datetime(r["postedAt"], utc=True).tz_localize(None) + timedelta(hours=5, minutes=30)
         rows.append({
-            "posted": post.date_utc + timedelta(hours=5, minutes=30),
-            "type": {"GraphVideo": "video", "GraphSidecar": "carousel"}.get(post.typename, "image"),
+            "posted": posted,
+            "type": "video",
             "caption": cap,
-            "likes": post.likes,
-            "comments": post.comments,
-            "views": None,
+            "likes": r.get("likes"),
+            "comments": r.get("comments"),
+            "views": r.get("views"),
             "hashtags": ", ".join(re.findall(r"#(\w+)", cap)),
-            "tagged": ", ".join(post.tagged_users),
-            "link": f"https://www.instagram.com/p/{post.shortcode}/",
-            "code": post.shortcode,
+            "tagged": ", ".join(m.rstrip(".") for m in re.findall(r"@([\w.]+)", cap)),  # @mentions in caption
+            "link": r["url"],
         })
     return profile, rows
 
@@ -194,32 +128,15 @@ def to_db(df):
 
 
 def dashboard(user, head, loading):
-    ctx = get_script_run_ctx()
-    pool = ThreadPoolExecutor(1, initializer=lambda: add_script_run_ctx(threading.current_thread(), ctx))
-    job = pool.submit(video_views, user)
-    pool.shutdown(wait=False)
-    start = time.time()
     profile, rows = fetch(user)
-    print(f"Instagram took {time.time() - start:.1f}s")
-    if profile["posts"] is None:
-        try:
-            profile["posts"] = total_posts(user)
-        except (RuntimeError, requests.RequestException) as e:
-            st.warning(f"Total posts unavailable: {e}")
     head.markdown(ui.hero(profile["name"] or user, f"@{user} {profile['bio']}"), unsafe_allow_html=True)
     if not rows:
         loading.empty()
-        st.warning("No posts found.")
+        st.warning("No reels found. Only reels are available for now.")
         return
     df = pd.DataFrame(rows).sort_values("posted", ascending=False).head(POSTS).reset_index(drop=True)
-    if (df["type"] == "video").any():
-        try:
-            df["views"] = df["code"].map(job.result())
-            print(f"Views ready at {time.time() - start:.1f}s")
-        except (RuntimeError, requests.RequestException) as e:
-            st.warning(f"Video views unavailable: {e}")
-    df["views"] = pd.to_numeric(df["views"], errors="coerce")
-    df = df.drop(columns="code")
+    for col in ("likes", "comments", "views"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
     loading.empty()
 
     st.markdown(ui.heading("Overview"), unsafe_allow_html=True)
@@ -261,20 +178,13 @@ def main():
     loading = st.empty()
     loading.markdown(SKELETON, unsafe_allow_html=True)
     try:
-        found = find_accounts(q)
-        if not found:
+        match = LINK.search(q) or HANDLE.fullmatch(q)
+        if not match:
             loading.empty()
-            st.warning("No account with that username.")
+            st.warning("Enter an exact @username or profile link.")
             return
-        if len(found) == 1:
-            user = found[0][0]
-        else:
-            labels = {u: f"@{u} · {n}{' ✅' if v else ''}" for u, n, v in found}
-            loading.empty()
-            user = st.radio("Select account", list(labels), index=None, format_func=labels.get)
-        if user:
-            dashboard(user, head, loading)
-    except (instaloader.InstaloaderException, RuntimeError, requests.RequestException, FileNotFoundError) as e:
+        dashboard(match.group(1).lower(), head, loading)
+    except (RuntimeError, requests.RequestException) as e:
         loading.empty()
         st.error(str(e))
 
