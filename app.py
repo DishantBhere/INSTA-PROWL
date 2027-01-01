@@ -13,7 +13,7 @@ load_dotenv()
 BASE = "https://api.monid.ai/v1"
 LINK = re.compile(r"instagram\.com/([A-Za-z0-9._]+)")
 HANDLE = re.compile(r"@?([A-Za-z0-9._]{1,30})")
-POSTS = 12
+POSTS = 30  # Monid gives at most 36 in one call
 
 # grey placeholder cards shown while data loads
 SKELETON = (
@@ -77,25 +77,35 @@ def input_key(endpoint):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def fetch(user):
-    """Profile and latest reels from Monid. No Instagram login needed."""
-    eps = ("/free/instagram/profile", "/free/instagram/reels")
+    """Profile and latest posts of every type from Monid. No Instagram login needed."""
+    eps = ("/free/instagram/profile", "/free/instagram/posts")
     keys = [input_key(e) for e in eps]
     with ThreadPoolExecutor(2) as pool:
-        info, reels = pool.map(lambda e, k: run("sft", e, {k: user}), eps, keys)
+        inputs = ({keys[0]: user}, {keys[1]: user, "limit": 36})
+        info, posts = pool.map(lambda e, data: run("sft", e, data), eps, inputs)
     p = next((d for d in walk(info) if d.get("followers") is not None), None)
     if p is None:
         raise RuntimeError("No public account found with that username.")
     profile = {"name": p.get("displayName"), "bio": p.get("bio") or "", "followers": p["followers"],
                "following": p.get("following"), "posts": p.get("posts")}
     rows = []
-    for r in walk(reels):
+    for r in walk(posts):
         if not (r.get("url") and r.get("postedAt") and "likes" in r):
             continue
         cap = r.get("text") or ""
         posted = pd.to_datetime(r["postedAt"], utc=True).tz_localize(None) + timedelta(hours=5, minutes=30)
+        kind = str(pick(r, "type", "mediaType", "media_type", "productType") or "").lower()
+        if any(w in kind for w in ("carousel", "sidecar", "album")):
+            kind = "carousel"
+        elif any(w in kind for w in ("image", "photo")):
+            kind = "image"
+        elif any(w in kind for w in ("video", "reel", "clip")) or "/reel/" in r["url"] or r.get("views"):
+            kind = "video"
+        else:
+            kind = "image"
         rows.append({
             "posted": posted,
-            "type": "video",
+            "type": kind,
             "caption": cap,
             "likes": r.get("likes"),
             "comments": r.get("comments"),
@@ -132,7 +142,7 @@ def dashboard(user, head, loading):
     head.markdown(ui.hero(profile["name"] or user, f"@{user} {profile['bio']}"), unsafe_allow_html=True)
     if not rows:
         loading.empty()
-        st.warning("No reels found. Only reels are available for now.")
+        st.warning("No posts found.")
         return
     df = pd.DataFrame(rows).sort_values("posted", ascending=False).head(POSTS).reset_index(drop=True)
     for col in ("likes", "comments", "views"):
