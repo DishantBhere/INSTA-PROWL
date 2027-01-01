@@ -19,7 +19,7 @@ WHITE, VOLT, RED, GUN, BLACK = "F4F6F8", "FAFF00", "FF3D2E", "202835", "0A0B0F"
 MIST, GREY = "E4E8ED", "8A94A6"
 HEAD = "Impact"
 KPI = '[>=1000000]0.0,,"M";[>=1000]0.0,"K";0'
-LOGO = Path(__file__).parent / "assets" / "logo.png"
+LOGO = Path(__file__).resolve().parents[2] / "assets" / "logo.png"
 KINDS = {"video": "Reel", "image": "Photo", "carousel": "Carousel"}
 # Instagram icon from Font Awesome Free 6.5.2 (CC BY 4.0)
 IG_ICON = (

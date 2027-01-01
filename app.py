@@ -5,9 +5,9 @@ import pandas as pd
 import requests
 import streamlit as st
 from dotenv import load_dotenv
-import ui
-import theme
-from excel_export import to_excel
+from src.components import ui
+from src.styles import theme
+from src.services.excel_export import to_excel
 
 load_dotenv()
 BASE = "https://api.monid.ai/v1"
