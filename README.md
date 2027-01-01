@@ -86,9 +86,7 @@ Engagement % =  ─────────────────────�
 ## 🚀 Setup & structure
 
 <details>
-<summary><b>Click to open: quick start + project structure</b></summary>
-
-### ⚙️ Quick start
+<summary><b>⚙️ Quick start</b></summary>
 
 ```bash
 # 1. Clone
@@ -107,7 +105,10 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-### 📂 Project structure
+</details>
+
+<details>
+<summary><b>📂 Project structure</b></summary>
 
 ```text
 📁 INSTA-PROWL
@@ -135,7 +136,6 @@ streamlit run app.py
 - 🔒 Public accounts only.
 - 🎬 Views come from the reels endpoint, so older videos may show `-`.
 - 🕒 Times are shown in IST.
-- 🔑 Never commit `.env` (already in `.gitignore`).
 - 📜 For learning and research. Respect Instagram's terms and people's privacy.
 
 ## 👨‍💻 Author
