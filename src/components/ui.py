@@ -130,7 +130,7 @@ def _safe(text):
 
 # Put your links here
 GITHUB_URL = "https://github.com/DishantBhere"
-LINKEDIN_URL = "https://www.linkedin.com/"
+LINKEDIN_URL = "https://www.linkedin.com/in/dishant-bhere/"
 ICONS = "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/svgs/brands/"
 
 
@@ -147,7 +147,7 @@ def nav():
     data = base64.b64encode(Path(LOGO).read_bytes()).decode()
     links = "".join(f"<a href='#{n.lower()}' target='_self'>{n}</a>" for n in ("Overview", "Graphs", "Posts", "Export"))
     links += "".join(f"<a class='ext' href='{u}' target='_blank' rel='noopener' title='{t}'>{_icon(i)}<span>{t}</span></a>"
-                     for t, u, i in (("Star on GitHub", GITHUB_URL, "github"),))
+                     for t, u, i in (("Star on GitHub", GITHUB_URL, "https://github.com/DishantBhere/INSTA-PROWL"),))
     # cat box on the hero's right: image is pinned to the bottom right so its cut edges meet the box
     mascot = (f"<style>.st-key-hero::after {{background:var(--paper) url(data:image/png;base64,{data}) right bottom/100% no-repeat}}</style>")
     return f"{mascot}<div class='site top'><b>INSTA PROWL</b>{links}</div>"

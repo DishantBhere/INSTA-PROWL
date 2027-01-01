@@ -150,9 +150,12 @@ def posts_sheet(wb, df):
     ws = wb.create_sheet("Posts")
     ws.sheet_properties.tabColor = RED
     canvas(ws, dict(zip("ABCDEFGHIJKL", (3, 13, 2, 18, 18, 18, 18, 2, 15, 15, 15, 3))), len(df) * 4 + 30, 30)
-    heights(ws, {1: 12, 2: 46, 3: 24, 4: 14})
+    heights(ws, {1: 12, 2: 60, 3: 32, 4: 14})  # same 92 pt banner as the Dashboard
     put(ws, "B2:K2", "EVERY POST, NEWEST FIRST", 30, BLACK, VOLT, HEAD, v="bottom")
     put(ws, "B3:K3", f"{len(df)} posts. Likes, comments and views for each one.", 11, BLACK, VOLT, v="top")
+    if LOGO.exists():
+        # banner is 122 px high; J and K are about 110 px each, so the cat ends at column K
+        picture(ws, str(LOGO), 9, 1, 122, 122, x=98)
     for i, r in enumerate(df.to_dict("records")):
         top = 5 + i * 4
         mid, low = top + 1, top + 2

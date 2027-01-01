@@ -8,7 +8,6 @@ from src.components import ui
 
 # Edit these
 EMAIL = "you@example.com"
-X_URL = "https://x.com/"
 UPDATED = "1 January 2027"
 
 CSS = r"""<style>
@@ -160,7 +159,8 @@ def footer():
     _steps()
     now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     links = (("Email", f"mailto:{EMAIL}", "solid/envelope"), ("LinkedIn", ui.LINKEDIN_URL, "brands/linkedin-in"),
-             ("GitHub", ui.GITHUB_URL, "brands/github"), ("X", X_URL, "brands/x-twitter"))
+             ("GitHub", ui.GITHUB_URL, "brands/github"),
+             ("Portfolio", "https://dishantbhere.vercel.app", "solid/globe"))
     base = ui.ICONS.replace("brands/", "")
     tiles = "".join(f"<a href='{u}' target='_blank' rel='noopener' title='{t}' aria-label='{t}'>"
                     f"<i class='ico' style='--icon:url({base}{i}.svg)'></i></a>" for t, u, i in links)
