@@ -7,7 +7,7 @@ import streamlit as st
 from src.components import ui
 
 # Edit these
-EMAIL = "you@example.com"
+EMAIL = "bheredishant3@gmail.com"
 UPDATED = "1 January 2027"
 
 CSS = r"""<style>
