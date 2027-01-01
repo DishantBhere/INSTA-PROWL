@@ -147,7 +147,7 @@ def nav():
     data = base64.b64encode(Path(LOGO).read_bytes()).decode()
     links = "".join(f"<a href='#{n.lower()}' target='_self'>{n}</a>" for n in ("Overview", "Graphs", "Posts", "Export"))
     links += "".join(f"<a class='ext' href='{u}' target='_blank' rel='noopener' title='{t}'>{_icon(i)}<span>{t}</span></a>"
-                     for t, u, i in (("Star on GitHub", GITHUB_URL, "https://github.com/DishantBhere/INSTA-PROWL"),))
+                     for t, u, i in (("Star on GitHub", "https://github.com/DishantBhere/INSTA-PROWL", "github"),))
     # cat box on the hero's right: image is pinned to the bottom right so its cut edges meet the box
     mascot = (f"<style>.st-key-hero::after {{background:var(--paper) url(data:image/png;base64,{data}) right bottom/100% no-repeat}}</style>")
     return f"{mascot}<div class='site top'><b>INSTA PROWL</b>{links}</div>"
