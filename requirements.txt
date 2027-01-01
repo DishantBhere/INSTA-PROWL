@@ -1,0 +1,6 @@
+instaloader>=4.16.1
+streamlit
+pandas
+openpyxl
+requests
+python-dotenv
